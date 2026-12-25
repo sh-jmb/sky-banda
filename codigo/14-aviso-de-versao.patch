@@ -1,0 +1,212 @@
+diff --git a/LEIA-ME.md b/LEIA-ME.md
+--- a/LEIA-ME.md
++++ b/LEIA-ME.md
+@@ -18,6 +18,7 @@ Compositor com vários instrumentos do Sky na mesma timeline, que depois toca ca
+ - **Controlar um Luminho:** botão direito nele e **Controlar**. A e D andam, Shift corre, Espaço pula, bate a capa e plana, W escala, S agacha e desliza, E interage, Q chama, 1 a 6 fazem gestos, Esc solta. Tem corrida no percurso, pega-pega e caça às luzes.
+ - **Poções entre eles:** eles usam sozinhos e reagem a quem fica gigante, pequeno e assim por diante.
+ - **Idioma:** o botão **PT**, ao lado da engrenagem, troca a tela e as falas para inglês, espanhol, francês, alemão, italiano, japonês ou chinês, na hora. O português é o mais completo; nos outros, os Luminhos têm menos falas e piadas, e fora do espanhol as explicações mais longas aparecem em inglês. Também fica em **Ajustes > Idioma**.
++- **Versão nova:** uma vez por dia o programa pergunta ao GitHub se saiu uma versão nova e, se saiu, mostra um aviso com o botão para a página de download. Nada seu é enviado e nada é baixado sozinho. Em **Ajustes > Atualizações** dá para verificar na hora ou desligar. Quem lança muda o número em `ATUAL`, no começo de `renderer/atualiza.js`.
+ - **PC mais fraco:** **Ajustes > Aparência > Desempenho** tem Automático, Leve e Completo. O automático passa para o leve sozinho quando a tela começa a engasgar.
+ - **Abrir e fechar suave:** painéis, listas e menus crescem e encolhem em vez de sumir de repente.
+ - **Caminha:** botão direito para tirar ou mudar de lugar. Eles dormem dentro dela.
+diff --git a/renderer/app.js b/renderer/app.js
+--- a/renderer/app.js
++++ b/renderer/app.js
+@@ -435,12 +435,14 @@
+   });
+   const slide = (v, min, max, step, fn) => h('input', { type: 'range', min, max, step, value: v, oninput: (e) => fn(+e.target.value) });
+   const sigla = () => { $('bLang').firstChild.textContent = window.Idioma.lang.toUpperCase(); }; async function falaEm(k) { await window.Idioma.liga(k); ui.lingua = k; saveUi(); sigla(); }
++  /** O aviso de versão nova: só com o compositor à vista e nada tocando. */
++  const versao = window.api.versao && window.Atualiza.Aviso({ h, ui, saveUi, toast, api: window.api.versao, conta: () => Pets.versao && Pets.versao(), pode: () => !tp.playing && !rec && !practice.on && !practice.recording && ['play', 'game', 'modal', 'drawer', 'lib', 'inv'].every((i) => $(i).hidden) && !vestir.isOpen });
+   function cfgMenu() {
+     const uiSet = (o) => { Object.assign(ui, o); saveUi(); render(); };
+     drawer(1, h('h2', {}, 'Música'), field('Nome', h('input', { type: 'text', value: S.song.name, maxLength: 120, onchange: (e) => edit((s) => { s.name = e.target.value.trim() || 'Sem título'; }) })), field('Velocidade (BPM)', number(Math.round(S.song.bpm * 100) / 100, 10, 2000, 1, (v) => edit((s) => { s.bpm = v; delete s.base; }))), field('Tom', select(L.PITCHES.map((p) => { const n = L.tomDe(p, inst(), p === S.song.pitch ? S.song.dir : ''); return [p, KEYN[p] + (n ? (n > 0 ? '  +' : '  −') + Math.abs(n) : '')]; }), S.song.pitch, (v) => edit((s) => { s.pitch = v; delete s.dir; }))), field('Reverb (modo caverna)', check(S.song.reverb, (v) => edit((s) => { s.reverb = v; }))), field('Permitir passar de 2:00', check(ui.free, (v) => uiSet({ free: v }))), S.used > L.LIMIT_MS + 0.5 && h('button', { style: 'width:100%', onclick: () => { $('bFit').onclick(); cfgMenu(); } }, 'Acelerar para caber em 2:00'),
+       h('h2', {}, 'Compositor'), field('Marcas de compasso', select([[3, '3'], [4, '4']], ui.beat, (v) => uiSet({ beat: +v }))), field('Nome nas teclas', select([['nota', 'Nota (C D E)'], ['do', 'Dó Ré Mi'], ['teclas', 'Teclas do Sky'], ['nada', 'Nada']], ui.names, (v) => uiSet({ names: v }))), field('Colunas visíveis', select([...new Set([10, 15, 20, 25, 30, 35, 40, 50, 60, 80, 100, 150, 240, ui.visible])].sort((a, b) => a - b).map((n) => [n, String(n)]), ui.visible, (v) => { tl.zoomTo(+v, tl.x(S.col)); uiSet({}); })),
+       h('h2', {}, 'Aparência'), field('Você joga Sky?', select([['pc', 'Sim, neste PC'], ['outro', 'Sim, em outro aparelho'], ['nao', 'Não, só quero criar música']], ui.jogaSky || 'pc', jogaSky)), field('Idioma', select(window.Idioma.LINGUAS, window.Idioma.lang, falaEm)), field('Desempenho', select([['auto', 'Automático'], ['leve', 'Leve, para PC simples'], ['cheio', 'Completo']], ui.peso || 'auto', (v) => { ui.peso = v; window.Quadro.modo = v; saveUi(); })), field('Fundo transparente', slide(ui.clear ?? 25, 0, 70, 5, (v) => { ui.clear = v; saveUi(); dressUp(); })), field('Sons dos botões', check(ui.fx !== false, (v) => { ui.fx = v; saveUi(); dressUp(); })), field('Volume dos botões', slide(ui.fxVol ?? 60, 0, 100, 5, (v) => { ui.fxVol = v; saveUi(); dressUp(); Fx.play('click'); })),
+-      h('h2', {}, 'Luminhos'), field('Mostrar os personagens', check(ui.pets !== false, (v) => { petsOn(v); cfgMenu(); })), h('button', { style: 'width:100%', onclick: () => { $('drawer').hidden = true; vestir.open(); } }, 'Personalizar os Luminhos'), h('button', { style: 'width:100%', onclick: () => { $('drawer').hidden = true; goSolo(); } }, 'Modo só Luminhos'), ui.pets !== false && field('Tamanho', slide(ui.petSize ?? 100, 60, 200, 5, (v) => { ui.petSize = v; saveUi(); dressUp(); })), ui.pets !== false && field('Volume das vozes', slide(ui.petVol ?? 45, 0, 100, 5, (v) => { ui.petVol = v; saveUi(); })));
++      h('h2', {}, 'Luminhos'), field('Mostrar os personagens', check(ui.pets !== false, (v) => { petsOn(v); cfgMenu(); })), h('button', { style: 'width:100%', onclick: () => { $('drawer').hidden = true; vestir.open(); } }, 'Personalizar os Luminhos'), h('button', { style: 'width:100%', onclick: () => { $('drawer').hidden = true; goSolo(); } }, 'Modo só Luminhos'), ui.pets !== false && field('Tamanho', slide(ui.petSize ?? 100, 60, 200, 5, (v) => { ui.petSize = v; saveUi(); dressUp(); })), ui.pets !== false && field('Volume das vozes', slide(ui.petVol ?? 45, 0, 100, 5, (v) => { ui.petVol = v; saveUi(); })), ...(versao ? versao.ajustes(field, check, () => { if (!$('drawer').hidden && tab === 1) cfgMenu(); }) : []));
+   }
+   /** A voz de cada Luminho é um dos chamados do Sky. Fica calada enquanto algo toca ou grava. */
+   A.hold(() => S.song); const somVivo = A.vigia(ctx, () => tp.playing || (practice.on && practice.beat()));
+@@ -721,5 +723,6 @@
+   dressUp();
+   if (!ui.intro) showIntro();
+   const missoes = window.Missoes.Painel({ h, Pets, sky: { cfg: petSky, save: () => saveUi(), news: skyNews }, botao: () => $('bSkyDia'), antes: () => { if (vestir.isOpen) vestir.close(); }, traz: (q) => { if (Pets.list.some((p) => p.who === q.id)) return; const p = [...Pets.list].reverse().find((z) => !Pets.mineIs(z) && !pinned(z)); if (!p) return; (ui.petLooks = ui.petLooks || {})[p.inst] = { quem: q.id }; saveUi(); dressUp(); } }); $('bSkyDia').onclick = (e) => { e.currentTarget.blur(); missoes.toggle(); };
+-  window.__app = { missoes, I, somVivo, petVoice, petsOn, vestir, practice, S, tl, tp, ctx, eng, render, open: (s) => open(L.normalize(s, I), newId()), playGame, openGame, ui, heard, watch, auto, hear, setAuto, studio, reconfig, importer, mainMenu, loadProject, refs, addAudio };
++  if (versao) versao.start();
++  window.__app = { versao, missoes, I, somVivo, petVoice, petsOn, vestir, practice, S, tl, tp, ctx, eng, render, open: (s) => open(L.normalize(s, I), newId()), playGame, openGame, ui, heard, watch, auto, hear, setAuto, studio, reconfig, importer, mainMenu, loadProject, refs, addAudio };
+ })();
+diff --git a/renderer/atualiza.js b/renderer/atualiza.js
+new file mode 100644
+--- /dev/null
++++ b/renderer/atualiza.js
+@@ -0,0 +1,46 @@
++// Sky Banda. Copyright (C) 2026 GodArtz. SPDX-License-Identifier: AGPL-3.0-or-later. Sem garantia; veja LICENSE e CREDITOS.md.
++// Avisa quando sai uma versão nova no GitHub. Nada é baixado nem trocado aqui: o botão só abre a página oficial no navegador.
++(function (root, factory) { if (typeof module === 'object' && module.exports) module.exports = factory(); else { root.Atualiza = factory(); root.Atualiza.scene(root); } })(typeof self !== 'undefined' ? self : this, function () {
++  /** A versão PUBLICADA deste programa, igual à etiqueta do GitHub sem o "v". Mude a cada lançamento (o número do Cargo.toml é outro). */
++  const ATUAL = '1.0', DIA = 864e5;
++  const partes = (v) => { const m = /^\s*v?\.?\s*(\d+(?:\.\d+)*)/i.exec(String(v == null ? '' : v)); return m ? m[1].split('.').map(Number) : null; };
++  const numero = (v) => { const p = partes(v); return p ? p.join('.') : ''; };
++  /** `a` é mais nova que `b`? 1.10 vem depois de 1.9; 1.0 e 1.0.0 são a mesma; etiqueta sem número nunca é. */
++  const maior = (a, b) => { const x = partes(a), y = partes(b); if (!x || !y) return false; for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0; } return false; };
++  /** O texto do lançamento sem as marcas do GitHub. */
++  const limpa = (t) => String(t || '').replace(/\r/g, '').replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^\s*#+\s*/gm, '').replace(/^\s*[-*]\s+/gm, '• ').replace(/\*\*|__|`/g, '').replace(/\n{3,}/g, '\n\n').trim();
++
++  /** `o`: { h, ui, saveUi, api, toast, pode, atual? } */
++  function Aviso(o) {
++    const { h, ui, saveUi, api } = o, atual = o.atual || ATUAL, liga = () => ui.versaoAvisa !== false; let card = null, indo = null, estado = '';
++    const nova = () => (ui.versaoNova && maior(ui.versaoNova.v, atual) ? ui.versaoNova : null);
++    const fecha = () => { if (card) card.remove(); card = null; };
++    const baixa = async () => { try { await api.abre(); fecha(); } catch (e) { o.toast('Não consegui abrir o navegador. Procure por GodArtz/sky-banda no GitHub.', 7000); console.info('versão', e.message); } };
++    function mostra() {
++      const n = nova(); if (!n || card || ui.versaoPula === n.v || !liga() || !o.pode()) return false;
++      card = h('section', { id: 'novaversao', className: 'glass', role: 'status', 'aria-label': 'Versão nova do Sky Banda' }, h('h3', {}, `Saiu a versão ${n.v}`), h('small', {}, `Você tem a versão ${atual}`), n.texto && h('div', { className: 'nvtexto', tabIndex: 0 }, n.texto), h('p', {}, 'Extraia em outra pasta e guarde esta até conferir a nova. Suas músicas continuam no lugar.'),
++        h('div', { className: 'btns' }, h('button', { id: 'nvDepois', onclick: () => { ui.versaoPula = n.v; saveUi(); fecha(); } }, 'Agora não'), h('button', { id: 'nvBaixa', className: 'pri', title: 'Abre a página oficial no navegador', onclick: baixa }, 'Ver download')));
++      document.body.append(card); if (o.conta) o.conta(n.v); return true;
++    }
++    /** Pergunta ao GitHub. Devolve 'nova', 'igual' ou 'erro'; dois pedidos juntos viram um só. */
++    const pergunta = () => (indo = indo || (async () => { try { const r = await api.ve(); if (!r || !numero(r.tag)) return 'erro'; ui.versaoEm = Date.now(); ui.versaoNova = { v: numero(r.tag), texto: limpa(r.texto) }; saveUi(); return nova() ? 'nova' : 'igual'; } catch (e) { console.info('versão', e.message); return 'erro'; } finally { indo = null; } })());
++    /** No máximo uma vez por dia; sem internet fica quieto e tenta mais tarde. */
++    async function passa() { if (!liga()) return; if (!(Math.abs(Date.now() - (ui.versaoEm || 0)) < DIA)) await pergunta(); mostra(); }
++    /** A parte dos Ajustes. */
++    function ajustes(field, check, redraw) {
++      const n = nova(), diz = estado === 'vendo' ? 'Procurando…' : n ? `Saiu a versão ${n.v}` : estado === 'erro' ? 'Sem resposta do GitHub. Tente mais tarde.' : estado === 'igual' ? 'Você já tem a versão mais nova.' : `Você tem a versão ${atual}`;
++      return [h('h2', {}, 'Atualizações'), Object.assign(field('Avisar quando sair versão nova', check(liga(), (v) => { ui.versaoAvisa = v; if (!v) fecha(); saveUi(); })), { title: 'Pergunta ao GitHub uma vez por dia. Nada seu é enviado e nada é baixado sozinho' }), h('p', { id: 'nvEstado', role: 'status' }, diz),
++        h('button', { id: 'nvVer', style: 'width:100%', disabled: estado === 'vendo', onclick: async () => { estado = 'vendo'; redraw(); estado = await pergunta(); redraw(); } }, 'Verificar agora'), n && h('button', { id: 'nvAbre', className: 'pri', style: 'width:100%;margin-top:8px', onclick: baixa }, 'Ver download')];
++    }
++    return { passa, mostra, pergunta, ajustes, fecha, nova, get aberto() { return !!card; }, start() { setTimeout(passa, 9000); setInterval(passa, 30 * 60000); } };
++  }
++
++  /** Um Luminho comenta quando o aviso aparece. Se todos estiverem ocupados, tenta por um minuto. */
++  function scene(root) {
++    (root.PetMods = root.PetMods || []).push((K) => {
++      let ate = 0, prox = 0; root.Pets.versao = () => { ate = performance.now() + 60000; prox = 0; };
++      return { tick(now) { if (!ate || now < prox) return; if (now > ate) { ate = 0; return; } prox = now + 700; const l = K.on && !K.stage && !K.game ? K.list.filter((q) => K.loose(q) && !q.ask) : [], p = l[Math.floor(Math.random() * l.length)]; if (p && K.think(p, 'Saiu uma versão nova do Sky Banda! Olha ali em cima.', '★', true)) ate = 0; } };
++    });
++  }
++  return { ATUAL, numero, maior, limpa, Aviso, scene };
++});
+diff --git a/renderer/idiomas.js b/renderer/idiomas.js
+--- a/renderer/idiomas.js
++++ b/renderer/idiomas.js
+@@ -1662,6 +1662,21 @@ Terminou? Exporte em WAV pelo botão de músicas.|Done? Export to WAV from the s
+ O Sky Banda foi criado por GodArtz, uma pessoa apaixonada por Sky, que idealizou tudo. O código foi todo feito pelo Claude Code.|Sky Banda was created by GodArtz, someone who loves Sky and came up with all of it. The code was entirely made by Claude Code.|Sky Banda fue creado por GodArtz, una persona apasionada por Sky que lo ideó todo. El código lo hizo por completo Claude Code.
+ Programa livre, com a licença AGPL-#: use, mude e compartilhe, mantendo os créditos, a mesma licença e o código aberto. Sem nenhuma garantia. O texto completo está no arquivo LICENSE, na pasta do programa. Os sons e ícones do Sky ficam fora dela.|Free software under the AGPL-# license: use it, change it and share it, keeping the credits, the same license and the source open. No warranty at all. The full text is in the LICENSE file, in the program folder. The Sky sounds and icons are not covered by it.|Programa libre, con la licencia AGPL-#: úsalo, cámbialo y compártelo, manteniendo los créditos, la misma licencia y el código abierto. Sin ninguna garantía. El texto completo está en el archivo LICENSE, en la carpeta del programa. Los sonidos e iconos de Sky quedan fuera de ella.
+ Feitas por GodArtz, que criou o Sky Banda. Abra e mude à vontade: você mexe numa cópia.|Made by GodArtz, who created Sky Banda. Open and change freely: you work on a copy.|Hechas por GodArtz, que creó Sky Banda. Ábrelas y cámbialas a gusto: trabajas en una copia.
++Atualizações|Updates|Actualizaciones|Mises à jour|Updates|Aggiornamenti|アップデート|更新
++Avisar quando sair versão nova|Tell me when a new version is out|Avisar cuando salga una versión nueva|Prévenir quand une nouvelle version sort|Bei neuer Version Bescheid geben|Avvisa quando esce una nuova versione|新しいバージョンを知らせる|有新版本时提醒
++Pergunta ao GitHub uma vez por dia. Nada seu é enviado e nada é baixado sozinho|Asks GitHub once a day. Nothing of yours is sent and nothing downloads by itself|Pregunta a GitHub una vez al día. No se envía nada tuyo ni se descarga nada solo
++Verificar agora|Check now|Comprobar ahora|Vérifier maintenant|Jetzt prüfen|Controlla ora|今すぐ確認|立即检查
++Procurando…|Checking…|Buscando…|Recherche…|Wird geprüft…|Controllo…|確認中…|正在检查…
++Saiu a versão {}|Version {} is out|Salió la versión {}|La version {} est sortie|Version {} ist da|È uscita la versione {}|バージョン {} が出ました|版本 {} 已发布
++Você tem a versão {}|You have version {}|Tienes la versión {}|Vous avez la version {}|Du hast Version {}|Hai la versione {}|現在のバージョン: {}|当前版本 {}
++Você já tem a versão mais nova.|You already have the newest version.|Ya tienes la versión más nueva.|Vous avez déjà la dernière version.|Du hast bereits die neueste Version.|Hai già la versione più recente.|最新バージョンです。|已是最新版本。
++Sem resposta do GitHub. Tente mais tarde.|No answer from GitHub. Try again later.|GitHub no responde. Inténtalo más tarde.|GitHub ne répond pas. Réessayez plus tard.|Keine Antwort von GitHub. Versuche es später.|Nessuna risposta da GitHub. Riprova più tardi.|GitHub から応答がありません。後でもう一度お試しください。|GitHub 没有响应，请稍后再试。
++Ver download|See download|Ver descarga|Voir le téléchargement|Zum Download|Vai al download|ダウンロードを見る|查看下载
++Agora não|Not now|Ahora no|Pas maintenant|Nicht jetzt|Non ora|今はしない|暂时不要
++Abre a página oficial no navegador|Opens the official page in the browser|Abre la página oficial en el navegador
++Versão nova do Sky Banda|New Sky Banda version|Versión nueva de Sky Banda
++Extraia em outra pasta e guarde esta até conferir a nova. Suas músicas continuam no lugar.|Extract to another folder and keep this one until you have checked the new one. Your songs stay in place.|Extrae en otra carpeta y guarda esta hasta comprobar la nueva. Tus canciones siguen en su lugar.|Extrayez dans un autre dossier et gardez celui-ci le temps de vérifier. Vos morceaux restent en place.|Entpacke in einen anderen Ordner und behalte diesen, bis du die neue geprüft hast. Deine Songs bleiben erhalten.|Estrai in un'altra cartella e tieni questa finché non hai provato la nuova. Le tue canzoni restano al loro posto.|別のフォルダーに展開し、新しい方を確認するまでこのフォルダーを残してください。曲はそのまま残ります。|请解压到另一个文件夹，确认新版本前保留此文件夹。你的歌曲不会改变。
++Não consegui abrir o navegador. Procure por GodArtz/sky-banda no GitHub.|I could not open the browser. Look for GodArtz/sky-banda on GitHub.|No pude abrir el navegador. Busca GodArtz/sky-banda en GitHub.
+ Músicas de GodArtz|Songs by GodArtz|Canciones de GodArtz|Musiques de GodArtz|Lieder von GodArtz|Brani di GodArtz|GodArtz の曲|GodArtz 的音乐`,
+   // O que os Luminhos dizem fora do português.
+   falas: {"en":{"alegre":["Yay!","I like this!","You are here!","That was great!","Look at me!","Again, again!","My cape is happy!","High five!","This is the best day!","Woohoo!"],"calmo":["Hm… nice light today.","I am right here with you.","I was thinking about clouds.","Such a cosy corner.","Listen… a melody.","I found a warm spot.","One step at a time.","The stars are patient.","I like the quiet too.","Little lights everywhere…"],"duvida":["What was that?","Shall we see?","Did you hear it?","Where does it go?","May I come too?","What are you making?"],"perguntas":[["Do you like it here?","Yes!","A little","Ask me later"],["Shall we play something?","Let’s go!","Not now","You choose"],["Did you drink some water?","I did","Not yet","Tea counts?"],["How was your day?","Great","So-so","Tiring"],["Can I stay close to you?","Of course","Always","Come here"],["Do you want a hug?","Yes, please","A tiny one","Later"]],"resposta":["Good to know!","I will remember that.","Hihi! Deal.","Then I will keep you company."],"piadas":[["Why did the drum go to school?","To learn how to be-have… I mean, to beat-have!"],["What does a harp do at the gym?","It pulls a few strings!"],["Why was the candle so calm?","It took life one flicker at a time!"],["What is a cloud’s favourite outfit?","Anything with a thunder-wear!"],["Why did the note get in trouble?","It was a little too sharp!"],["How do stars say goodbye?","They twinkle and split!"],["What did the piano say to the door?","I have so many keys, yet I can’t open you!"],["Why do crabs never share?","Because they are shell-fish!"],["Why did the cape go to the doctor?","It felt a little flappy!"],["What do you call a sleepy flute?","A snooze whistle!"]],"lore":["Come closer, I have a story…","The game itself tells this one.","Careful: this one is only a fan theory.","And that is the story. For today.","Want another one?","Tell me more","Is it true?","Enough for today"]},"es":{"alegre":["¡Yupi!","¡Me gusta!","¡Estás aquí!","¡Eso estuvo genial!","¡Mírame!","¡Otra vez!","¡Mi capa está feliz!","¡Choca esos cinco!","¡Hoy es el mejor día!","¡Wuju!"],"calmo":["Hm… qué luz tan bonita.","Estoy aquí contigo.","Pensaba en las nubes.","Qué rinconcito tan cómodo.","Escucha… una melodía.","Encontré un sitio calentito.","Un paso a la vez.","Las estrellas tienen paciencia.","También me gusta el silencio.","Lucecitas por todas partes…"],"duvida":["¿Qué fue eso?","¿Vamos a ver?","¿Lo oíste?","¿Adónde va?","¿Puedo ir también?","¿Qué estás haciendo?"],"perguntas":[["¿Te gusta estar aquí?","¡Sí!","Un poco","Luego te digo"],["¿Jugamos a algo?","¡Vamos!","Ahora no","Elige tú"],["¿Bebiste agua?","Sí","Todavía no","¿El té cuenta?"],["¿Qué tal tu día?","Genial","Regular","Cansado"],["¿Me quedo cerca de ti?","Claro","Siempre","Ven aquí"],["¿Quieres un abrazo?","Sí, porfa","Uno chiquito","Luego"]],"resposta":["¡Bueno saberlo!","Lo voy a recordar.","¡Jiji! Trato hecho.","Entonces te hago compañía."],"piadas":[["¿Qué hace una abeja en el gimnasio?","¡Zum-ba!"],["¿Qué le dice una vela a otra?","¡Esta noche salimos… encendidas!"],["¿Cuál es la nota más solitaria?","¡Sol!"],["¿Qué le dijo el arpa al tambor?","¡No me toques así!"],["¿Por qué la nube fue al cole?","¡Para ser más despejada!"],["¿Qué le dice un pez a otro?","¡Nada!"],["¿Qué hace el piano en la playa?","¡Busca la llave del sol!"],["¿Por qué el libro estaba triste?","¡Tenía muchos problemas!"],["¿Cómo se despiden las estrellas?","¡Con un guiño!"],["¿Qué le dice el uno al diez?","¡Para ser como yo, debes ser sincero!"]],"lore":["Acércate, que te cuento…","Esto lo cuenta el propio juego.","Ojo: esto es solo una teoría de fans.","Y así fue. Por hoy.","¿Quieres otra?","Cuenta más","¿Es verdad?","Basta por hoy"]},"fr":{"alegre":["Youpi !","J’adore !","Tu es là !","C’était génial !","Regarde-moi !","Encore, encore !","Ma cape est contente !","Tope là !","C’est le meilleur jour !"],"calmo":["Hm… quelle belle lumière.","Je reste avec toi.","Je pensais aux nuages.","Quel petit coin douillet.","Écoute… une mélodie.","Un pas à la fois.","Les étoiles sont patientes.","J’aime aussi le calme."],"duvida":["C’était quoi ?","On va voir ?","Tu as entendu ?","Je peux venir ?","Tu fais quoi ?"],"perguntas":[["Tu te plais ici ?","Oui !","Un peu","Plus tard"],["On joue ?","Allons-y !","Pas maintenant","Choisis"],["Tu as bu de l’eau ?","Oui","Pas encore","Et le thé ?"],["Tu veux un câlin ?","Oui !","Un petit","Plus tard"]],"resposta":["C’est noté !","Je m’en souviendrai.","Hihi ! D’accord."],"piadas":[["Quelle est la note la plus basse ?","Le sol !"],["Que fait une fraise sur un cheval ?","Tagada, tagada !"],["Que dit une bougie à une autre ?","Ce soir, on sort allumées !"],["Pourquoi les poissons vivent dans l’eau salée ?","Parce que le poivre fait éternuer !"]],"lore":["Approche, je te raconte…","C’est le jeu lui-même qui le raconte.","Attention : ce n’est qu’une théorie de fan.","Et voilà. Pour aujourd’hui.","Une autre ?","Continue","C’est vrai ?","Ça suffit"]},"de":{"alegre":["Juhu!","Das mag ich!","Du bist da!","Das war toll!","Schau mal!","Noch mal!","Mein Umhang freut sich!","Schlag ein!","Der beste Tag!"],"calmo":["Hm… schönes Licht heute.","Ich bin bei dir.","Ich dachte an Wolken.","So ein gemütliches Eckchen.","Hör mal… eine Melodie.","Schritt für Schritt.","Die Sterne haben Geduld.","Ich mag die Stille auch."],"duvida":["Was war das?","Schauen wir nach?","Hast du das gehört?","Darf ich mit?","Was machst du da?"],"perguntas":[["Gefällt es dir hier?","Ja!","Ein wenig","Später"],["Spielen wir was?","Los!","Jetzt nicht","Du wählst"],["Hast du Wasser getrunken?","Ja","Noch nicht","Zählt Tee?"],["Magst du eine Umarmung?","Ja, bitte","Eine kleine","Später"]],"resposta":["Gut zu wissen!","Das merke ich mir.","Hihi! Abgemacht."],"piadas":[["Was macht ein Pirat am Computer?","Er drückt die Enter-Taste!"],["Was ist grün und klopft an die Tür?","Ein Klopfsalat!"],["Was sagt eine Kerze zur anderen?","Heute Abend gehen wir aus!"],["Welche Noten trinken gern?","Die Sech-zehntel… hicks!"]],"lore":["Komm näher, ich erzähle dir was…","Das erzählt das Spiel selbst.","Achtung: Das ist nur eine Fan-Theorie.","Und das war’s. Für heute.","Noch eine?","Erzähl mehr","Ist das wahr?","Genug für heute"]},"it":{"alegre":["Evviva!","Mi piace!","Sei qui!","È stato bellissimo!","Guardami!","Ancora, ancora!","Il mio mantello è felice!","Batti il cinque!","Che giornata!"],"calmo":["Hm… che bella luce.","Sono qui con te.","Pensavo alle nuvole.","Che angolino comodo.","Ascolta… una melodia.","Un passo alla volta.","Le stelle hanno pazienza.","Anche il silenzio è bello."],"duvida":["Cos’era?","Andiamo a vedere?","Hai sentito?","Posso venire?","Cosa fai?"],"perguntas":[["Ti piace qui?","Sì!","Un po’","Dopo"],["Giochiamo?","Andiamo!","Non ora","Scegli tu"],["Hai bevuto acqua?","Sì","Non ancora","Il tè vale?"],["Vuoi un abbraccio?","Sì!","Piccolino","Dopo"]],"resposta":["Buono a sapersi!","Me lo ricorderò.","Hihi! Affare fatto."],"piadas":[["Qual è la nota più calda?","Il sol!"],["Cosa fa un gallo in mezzo al mare?","Galleggia!"],["Cosa dice una candela all’altra?","Stasera usciamo… accese!"],["Cosa fa un’ape in palestra?","Zumba!"]],"lore":["Vieni, ti racconto…","Questo lo racconta il gioco stesso.","Attenzione: è solo una teoria dei fan.","E così fu. Per oggi.","Un’altra?","Racconta ancora","È vero?","Basta per oggi"]},"ja":{"alegre":["やったー！","これ、好き！","来てくれた！","すごかったね！","見て見て！","もう一回！","ケープもうれしそう！","ハイタッチ！","最高の日！"],"calmo":["いい光だね。","そばにいるよ。","雲のことを考えてた。","居心地のいい場所。","ほら、メロディーが…","一歩ずつ、ね。","星はのんびり屋さん。","静かなのも好き。"],"duvida":["今の、なに？","見に行く？","聞こえた？","いっしょに行っていい？","何を作ってるの？"],"perguntas":[["ここは好き？","うん！","ちょっと","あとでね"],["何かして遊ぶ？","遊ぼう！","今はいい","おまかせ"],["お水、飲んだ？","飲んだよ","まだ","お茶でもいい？"],["ぎゅってする？","うん！","ちょっとだけ","あとで"]],"resposta":["そうなんだ！","おぼえておくね。","えへへ、約束！"],"piadas":[["パンはパンでも食べられないパンは？","フライパン！"],["いつも逆立ちしている動物は？","…カバ！逆から読むとバカじゃないよ！"],["空にある「カイ」は？","たかい！"],["イスはイスでも冷たいイスは？","アイス！"]],"lore":["こっちへおいで、お話があるの…","これはゲームが語っているお話。","これはファンの考察だよ。公式じゃないの。","今日のお話は、ここまで。","もうひとつ聞く？","もっと聞かせて","ほんとう？","今日はここまで"]},"zh":{"alegre":["太好了！","我喜欢！","你来啦！","真棒！","看我看我！","再来一次！","我的斗篷也很开心！","击个掌！","今天最棒了！"],"calmo":["今天的光真美。","我陪着你。","我在想云朵的事。","这个角落真舒服。","听……有旋律。","一步一步来。","星星很有耐心。","安静也很好。"],"duvida":["刚才是什么？","去看看吗？","你听到了吗？","我也能去吗？","你在做什么？"],"perguntas":[["喜欢这里吗？","喜欢！","有一点","待会儿说"],["一起玩吗？","走吧！","现在不了","你来选"],["喝水了吗？","喝了","还没","茶算吗？"],["要抱抱吗？","要！","小小的","等会儿"]],"resposta":["知道啦！","我会记住的。","嘻嘻，说定了！"],"piadas":[["什么东西越洗越脏？","水！"],["什么门永远关不上？","球门！"],["哪种鸡不能吃？","田鸡……不对，是手机！"],["什么瓜不能吃？","傻瓜！"]],"lore":["过来，我给你讲个故事……","这是游戏自己讲述的。","注意：这只是粉丝的猜想。","今天的故事就到这里。","还想听吗？","再讲一个","是真的吗？","今天就到这里"]}} };
+diff --git a/renderer/index.html b/renderer/index.html
+--- a/renderer/index.html
++++ b/renderer/index.html
+@@ -23,5 +23,5 @@
+ <footer id="hints"></footer>
+ <section id="lib" class="glass" aria-label="Biblioteca de instrumentos" hidden></section><section id="inv" class="glass" aria-label="Inventário de loops" hidden></section><div id="ghost" hidden></div><div id="dropline" hidden></div><div id="pop" hidden></div><div id="toolbox" hidden></div><aside id="drawer" hidden></aside><section id="game" hidden></section><section id="play" hidden aria-label="Tocar e aprender"></section><section id="modal" hidden></section><div id="toast" role="status"></div>
+ <script src="pista.js"></script><script src="idioma.js"></script><script src="suave.js"></script><script src="song.js"></script><script src="alivio.js"></script><script src="audio.js"></script><script src="arrange.js"></script><script src="harmony.js"></script><script src="studio.js"></script><script src="scene.js"></script><script src="fx.js"></script><script src="jeitos.js"></script><script src="mente.js"></script><script src="elenco.js"></script><script src="vestes.js"></script>
+-<script src="luminho.js"></script><script src="sky.js"></script><script src="cama.js"></script><script src="missoes.js"></script><script src="alada.js"></script>
++<script src="luminho.js"></script><script src="sky.js"></script><script src="cama.js"></script><script src="missoes.js"></script><script src="alada.js"></script><script src="atualiza.js"></script>
+ <script src="cuidar.js"></script><script src="ajuda.js"></script><script src="controle.js"></script><script src="percurso.js"></script><script src="fala.js"></script><script src="lembra.js"></script><script src="estado.js"></script><script src="jogos.js"></script><script src="familia.js"></script><script src="reacoes.js"></script><script src="piadas.js"></script><script src="lore.js"></script><script src="papo.js"></script><script src="pets.js"></script><script src="vestir.js"></script><script src="vision.js"></script><script src="timeline.js"></script><script src="refs.js"></script><script src="play.js"></script><script src="tocado.js"></script><script src="batidas.js"></script><script src="jam.js"></script><script src="passa.js"></script><script src="ideias.js"></script><script src="criar.js"></script><script src="limpo.js"></script><script src="mods.js"></script><script src="compor.js"></script><script src="codigo.js"></script><script src="prontos.js"></script><script src="previa.js"></script><script src="onde.js"></script><script src="musica.js"></script><script src="loops.js"></script><script src="tom.js"></script><script src="practice.js"></script><script src="intro.js"></script><script src="app.js"></script></body></html>
+diff --git a/renderer/style.css b/renderer/style.css
+--- a/renderer/style.css
++++ b/renderer/style.css
+@@ -369,3 +369,5 @@ body.fraco #modal{backdrop-filter:none;background:rgba(3,6,8,.86)}body.fraco .he
+ 
+ .semsky #bGame,.semsky #bSkyDia,.semsky #jSky{display:none!important}.ijoga{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:14px 0 6px}.ijoga button{padding:9px 14px}.ijoga button.on{background:var(--cream,#f5ecdc);color:#14181c}
+ @media(max-width:1640px){#scale b{display:none}#scale input{width:clamp(80px,9vw,140px)}}.semsky #sc2{display:none}
++#novaversao{position:fixed;z-index:13;top:88px;right:14px;width:min(350px,calc(100vw - 28px));padding:16px 18px;background:rgba(6,10,11,.97);border-color:rgba(240,207,107,.5);box-shadow:0 14px 40px rgba(0,0,0,.45);animation:nv .25s ease-out}#novaversao h3{margin:0;font-size:18px;color:var(--gold)}#novaversao small{color:var(--dim)}#novaversao p{margin:10px 0 0;font-size:13px;line-height:1.4;color:var(--dim)}.nvtexto{margin-top:10px;max-height:min(130px,24vh);overflow:auto;white-space:pre-line;overflow-wrap:anywhere;line-height:1.45;font-size:14px}#novaversao .btns .pri{background:var(--red)}#nvEstado{margin:4px 0 10px;color:var(--dim)}
++@keyframes nv{from{opacity:0;transform:translateY(-10px)}}@media(prefers-reduced-motion:reduce){#novaversao{animation:none}}
+diff --git a/rust/src/main.rs b/rust/src/main.rs
+--- a/rust/src/main.rs
++++ b/rust/src/main.rs
+@@ -47,6 +47,8 @@ fn serve(px: &Proxy, req: wry::http::Request<Vec<u8>>, r: RequestAsyncResponder)
+             "vision:source" => { let h = if files::test() { 0 } else { win::find_sky() }; Ok(Out::Json(if h == 0 { Value::Null } else { h.to_string().into() })) }
+             // só o jogo pode ser olhado; em teste, só a própria janela
+             "vision:on" => { let h = if files::test() { MAIN.load(SeqCst) } else { win::find_sky() }; let e = if h != 0 { vision::Eye::new(h, args.get(1).and_then(Value::as_bool).unwrap_or(false)).map(Held).map_err(|e| eprintln!("visão: {e}")).ok() } else { None }; let ok = e.is_some(); *EYE.lock().unwrap() = e; Ok(Out::Json(ok.into())) }
++            "versao:ve" => news::nova().map(Out::Json),
++            "versao:abre" => news::abre().map(Out::Json),
+             "sky:novidades" => news::latest().map(Out::Json),
+             "tom:ouve" => 't: { let on = args.first().and_then(Value::as_bool).unwrap_or(false); if !on { TOM.on.store(false, SeqCst); break 't Ok(Out::Json(false.into())); } let h = if files::test() { 0 } else { win::find_sky() }; if h == 0 { break 't Ok(Out::Json(false.into())); }
+                 if !TOM.on.swap(true, SeqCst) { let pid = win::pid_of(h); std::thread::spawn(move || { if let Err(e) = tom::run(pid, TOM.clone(), move |_| win::exe_of_pid(pid) == "sky.exe") { eprintln!("tom: {e}"); } TOM.on.store(false, SeqCst); }); } Ok(Out::Json(true.into())) }
+diff --git a/rust/src/news.rs b/rust/src/news.rs
+--- a/rust/src/news.rs
++++ b/rust/src/news.rs
+@@ -1,5 +1,5 @@
+ // Sky Banda. Copyright (C) 2026 GodArtz. SPDX-License-Identifier: AGPL-3.0-or-later. Sem garantia; veja LICENSE e CREDITOS.md.
+-//! Títulos das notícias oficiais do Sky na Steam. Só roda quando a pessoa liga; nada dela vai junto.
++//! Títulos das notícias oficiais do Sky na Steam, só quando a pessoa liga, e a última versão do Sky Banda no GitHub. Nada da pessoa vai junto.
+ use serde_json::{json, Value};
+ use windows::core::{w, PCWSTR};
+ use windows::Win32::Networking::WinHttp::*;
+@@ -7,18 +7,27 @@ use windows::Win32::Networking::WinHttp::*;
+ struct H(*mut core::ffi::c_void);
+ impl Drop for H { fn drop(&mut self) { if !self.0.is_null() { unsafe { let _ = WinHttpCloseHandle(self.0); } } } }
+ fn ok(p: *mut core::ffi::c_void) -> Result<H, String> { if p.is_null() { Err("sem conexão".into()) } else { Ok(H(p)) } }
+-fn get() -> Result<Vec<u8>, String> {
++fn get(host: PCWSTR, path: PCWSTR) -> Result<Vec<u8>, String> {
+     let e = |e: windows::core::Error| e.message();
+     unsafe {
+         let s = ok(WinHttpOpen(w!("SkyBanda"), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, PCWSTR::null(), PCWSTR::null(), 0))?; WinHttpSetTimeouts(s.0, 6000, 6000, 6000, 6000).map_err(e)?;
+-        let c = ok(WinHttpConnect(s.0, w!("api.steampowered.com"), 443, 0))?;
+-        let r = ok(WinHttpOpenRequest(c.0, w!("GET"), w!("/ISteamNews/GetNewsForApp/v2/?appid=2325290&count=6&maxlength=1&format=json"), PCWSTR::null(), PCWSTR::null(), core::ptr::null(), WINHTTP_FLAG_SECURE))?;
++        let c = ok(WinHttpConnect(s.0, host, 443, 0))?;
++        let r = ok(WinHttpOpenRequest(c.0, w!("GET"), path, PCWSTR::null(), PCWSTR::null(), core::ptr::null(), WINHTTP_FLAG_SECURE))?;
+         WinHttpSendRequest(r.0, None, None, 0, 0, 0).map_err(e)?; WinHttpReceiveResponse(r.0, core::ptr::null_mut()).map_err(e)?;
+-        let (mut code, mut n) = (0u32, 4u32); WinHttpQueryHeaders(r.0, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, PCWSTR::null(), Some(&mut code as *mut u32 as *mut _), &mut n, core::ptr::null_mut()).map_err(e)?; if code != 200 { return Err(format!("novidades {code}")); }
++        let (mut code, mut n) = (0u32, 4u32); WinHttpQueryHeaders(r.0, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, PCWSTR::null(), Some(&mut code as *mut u32 as *mut _), &mut n, core::ptr::null_mut()).map_err(e)?; if code != 200 { return Err(format!("resposta {code}")); }
+         let mut out = vec![]; let mut b = [0u8; 8192]; loop { let mut n = 0; WinHttpReadData(r.0, b.as_mut_ptr() as *mut _, b.len() as u32, &mut n).map_err(e)?; if n == 0 || out.len() > 1_000_000 { break; } out.extend_from_slice(&b[..n as usize]); } Ok(out)
+     }
+ }
+ fn read(b: &[u8]) -> Result<Value, String> { let v: Value = serde_json::from_slice(b).map_err(|e| e.to_string())?; Ok(v["appnews"]["newsitems"].as_array().map(|l| l.iter().take(6).map(|n| json!({ "title": n["title"].as_str().unwrap_or("").chars().take(140).collect::<String>(), "date": n["date"].as_i64().unwrap_or(0) * 1000 })).collect::<Vec<_>>()).unwrap_or_default().into()) }
+-pub fn latest() -> Result<Value, String> { if crate::files::test() { return Ok(json!([])); } read(&get()?) }
++pub fn latest() -> Result<Value, String> { if crate::files::test() { return Ok(json!([])); } read(&get(w!("api.steampowered.com"), STEAM)?) }
++const STEAM: PCWSTR = w!("/ISteamNews/GetNewsForApp/v2/?appid=2325290&count=6&maxlength=1&format=json");
++/** A última versão publicada: `{ tag, texto }`. O endereço que ela traz é ignorado: o programa só abre a página fixa de `abre`. */
++fn versao(b: &[u8]) -> Result<Value, String> { let v: Value = serde_json::from_slice(b).map_err(|e| e.to_string())?; let s = |k: &str, n: usize| v[k].as_str().unwrap_or("").chars().take(n).collect::<String>(); if s("tag_name", 40).is_empty() { return Err("resposta sem versão".into()); } Ok(json!({ "tag": s("tag_name", 40), "texto": s("body", 1500) })) }
++pub fn nova() -> Result<Value, String> { if crate::files::test() { return Ok(Value::Null); } versao(&get(w!("api.github.com"), w!("/repos/GodArtz/sky-banda/releases/latest"))?) }
++/** Abre a página de download do Sky Banda no navegador da pessoa. */
++pub fn abre() -> Result<Value, String> {
++    use windows::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL}; if crate::files::test() { return Ok(true.into()); }
++    let r = unsafe { ShellExecuteW(None, w!("open"), w!("https://github.com/GodArtz/sky-banda/releases/latest"), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) }; if r.0 as isize > 32 { Ok(true.into()) } else { Err("não deu para abrir o navegador".into()) }
++}
+ #[cfg(test)]
+-mod tests { #[test] #[ignore] fn rede() { let v = super::read(&super::get().unwrap()).unwrap(); assert!(!v.as_array().unwrap().is_empty()); println!("{} titulos", v.as_array().unwrap().len()); } #[test] fn le_os_titulos() { let v = super::read(br#"{"appnews":{"newsitems":[{"title":"Oi","date":5,"url":"x"}]}}"#).unwrap(); assert_eq!(v[0]["title"], "Oi"); assert_eq!(v[0]["date"], 5000); assert_eq!(super::read(b"{}").unwrap(), serde_json::json!([])); } }
++mod tests { #[test] #[ignore] fn rede() { let v = super::read(&super::get(super::w!("api.steampowered.com"), super::STEAM).unwrap()).unwrap(); assert!(!v.as_array().unwrap().is_empty()); println!("{} titulos", v.as_array().unwrap().len()); } #[test] #[ignore] fn versao_na_rede() { println!("{}", super::versao(&super::get(super::w!("api.github.com"), super::w!("/repos/GodArtz/sky-banda/releases/latest")).unwrap()).unwrap()); } #[test] #[ignore] fn abre_a_pagina() { assert!(super::abre().is_ok()); } #[test] fn le_a_versao() { let v = super::versao(br#"{"tag_name":"v1.1","body":"Oi","html_url":"https://x"}"#).unwrap(); assert_eq!(v, serde_json::json!({ "tag": "v1.1", "texto": "Oi" })); assert!(super::versao(b"{}").is_err()); assert!(super::versao(b"<html>").is_err()); } #[test] fn le_os_titulos() { let v = super::read(br#"{"appnews":{"newsitems":[{"title":"Oi","date":5,"url":"x"}]}}"#).unwrap(); assert_eq!(v[0]["title"], "Oi"); assert_eq!(v[0]["date"], 5000); assert_eq!(super::read(b"{}").unwrap(), serde_json::json!([])); } }
+diff --git a/rust/src/ponte.js b/rust/src/ponte.js
+--- a/rust/src/ponte.js
++++ b/rust/src/ponte.js
+@@ -88,7 +88,7 @@
+     sets: { list: call('sets:list'), load: call('sets:load'), save: call('sets:save'), remove: call('sets:delete') }, clip: { write: call('clip:write'), read: call('clip:read') },
+     songs: { list: call('songs:list'), load: call('songs:load'), save: call('songs:save'), remove: call('songs:delete'), import: call('songs:import') },
+     player: { play: call('player:play'), stop: call('player:stop'), mode: call('player:mode'), sky: call('player:sky'), open: call('player:open') },
+-    tom: { ouve: call('tom:ouve'), frame: async () => { const r = await fetch('/api/tom:frame', { method: 'POST' }), b = await r.arrayBuffer(); return { n: +r.headers.get('x-n'), data: new Int16Array(b) }; } }, vision: { source: call('vision:source'), grid: call('vision:grid') }, sky: { news: call('sky:novidades'), lista: call('sky:lista'), ler: call('sky:ler') }, project: { save: call('project:save'), open: call('project:open') }, audio,
++    tom: { ouve: call('tom:ouve'), frame: async () => { const r = await fetch('/api/tom:frame', { method: 'POST' }), b = await r.arrayBuffer(); return { n: +r.headers.get('x-n'), data: new Int16Array(b) }; } }, vision: { source: call('vision:source'), grid: call('vision:grid') }, versao: { ve: call('versao:ve'), abre: call('versao:abre') }, sky: { news: call('sky:novidades'), lista: call('sky:lista'), ler: call('sky:ler') }, project: { save: call('project:save'), open: call('project:open') }, audio,
+     overlay: { hud: call('overlay:hud'), edit: call('overlay:edit'), save: call('overlay:save'), reset: call('overlay:reset') },
+     onPlayer: listen('player'), onHotkey: listen('hotkey'), onOverlay: listen('overlay'), onListen: listen('listen'),
+   };
+diff --git a/test/atualiza.test.js b/test/atualiza.test.js
+new file mode 100644
+--- /dev/null
++++ b/test/atualiza.test.js
+@@ -0,0 +1,6 @@
++const test = require('node:test'), assert = require('node:assert'), U = require('../renderer/atualiza.js');
++test('compara versões pelo número', () => {
++  for (const [a, b, r] of [['v1.1', '1.0', true], ['v1.0', '1.0', false], ['1.0.0', '1.0', false], ['v1.0.1', '1.0', true], ['v1.10', '1.9', true], ['v1.9', '1.10', false], ['v2', '1.9.9', true], ['v0.9', '1.0', false], ['v1.1-teste', '1.0', true], ['teste', '1.0', false], ['', '1.0', false], [null, '1.0', false]]) assert.equal(U.maior(a, b), r, a + ' > ' + b);
++  assert.equal(U.numero('v1.1-teste'), '1.1'); assert.ok(U.numero(U.ATUAL) === U.ATUAL);
++});
++test('limpa as marcas do texto', () => { assert.equal(U.limpa('## Novidades\r\n- **Luz** nova\r\n* [site](https://x.y)\r\n![foto](z)'), 'Novidades\n• Luz nova\n• site'); assert.equal(U.limpa(null), ''); });
